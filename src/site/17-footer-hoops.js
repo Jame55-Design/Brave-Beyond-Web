@@ -214,8 +214,23 @@
       H.release(g);
     }
     cv.addEventListener('pointerup', up);
+    // Never lose a pull. The browser used to start its own drag if any page text was highlighted, which cancelled the
+    // throw, so that's blocked while a ball or sticker is held. The release is also caught anywhere on the page, and if
+    // the mouse-up went missing altogether he lets go as soon as the mouse moves with no button down.
+    function held() { return !!(g.sd || (g.b && g.b.drag)); }
+    function noDrag(e) { if (held()) e.preventDefault(); }
+    function lost(e) { if (e.pointerType === 'mouse' && e.buttons === 0 && held()) up(e); }
+    cv.addEventListener('mousedown', noDrag);
+    window.addEventListener('dragstart', noDrag, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointermove', lost, true);
+    g.offInput = function () {
+      window.removeEventListener('dragstart', noDrag, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointermove', lost, true);
+    };
     cv.addEventListener('pointerleave', function () { g.hover = false; });
-    cv.addEventListener('pointercancel', function (e) { if (g.sd && e.pointerId === g.sd.pid) { g.sd = null; H.saveStickers(g); } if (g.b && g.b.drag && e.pointerId === g.pid) { g.b.drag = false; H.toPouch(g, true); } });
+    cv.addEventListener('pointercancel', function (e) { if (g.sd && e.pointerId === g.sd.pid) { g.sd = null; H.saveStickers(g); } if (g.b && g.b.drag && e.pointerId === g.pid) { if (e.pointerType === 'mouse') { up(e); return; } g.b.drag = false; H.toPouch(g, true); } });
   };
 
   H.aim = function (g, p) {
@@ -946,7 +961,7 @@
       raf = requestAnimationFrame(loop);
     }
     raf = requestAnimationFrame(loop);
-    g.stop = function () { dead = true; cancelAnimationFrame(raf); if (ro) ro.disconnect(); window.removeEventListener('resize', onWinH); };
+    g.stop = function () { dead = true; cancelAnimationFrame(raf); if (ro) ro.disconnect(); window.removeEventListener('resize', onWinH); if (g.offInput) g.offInput(); };
     H.g = g;
     return true;
   };
