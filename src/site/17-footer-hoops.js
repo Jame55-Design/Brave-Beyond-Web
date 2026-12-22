@@ -160,12 +160,12 @@
   };
 
   H.newBall = function () {
-    return { x: 0, y: 0, vx: 0, vy: 0, held: true, pull: 0, mood: 'idle', moodT: 0, blink: 2, sq: 0, sqa: 0, pop: 0, hit: {}, fade: 1 };
+    return { x: 0, y: 0, vx: 0, vy: 0, held: true, pull: 0, mood: 'idle', moodT: 0, blink: 2, sq: 0, sqa: 0, pop: 0, hit: {}, up: {}, fade: 1 };
   };
   H.toPouch = function (g, keep) {
     var b = g.b = g.b || H.newBall();
     b.x = g.pouch.x; b.y = g.pouch.y; b.vx = b.vy = 0; b.held = true; b.drag = false;
-    b.rest = 0; b.fly = 0; b.touched = false; b.scored = 0; b.hit = {};
+    b.rest = 0; b.fly = 0; b.touched = false; b.scored = 0; b.hit = {}; b.up = {};
     if (!keep) { b.pop = 0; b.mood = 'idle'; b.moodT = 0; }
   };
 
@@ -272,7 +272,6 @@
   H.step = function (g, b, dt) {
     var r = g.r, u = g.u;
     b.vy += g.G * dt;
-    var px = b.x, py = b.y;
     b.x += b.vx * dt; b.y += b.vy * dt;
     // floor: it lands on its feet
     var foot = r * 1.95;
@@ -304,9 +303,13 @@
       // backboard: a short vertical capsule
       var cy = clamp(b.y, h.bt, h.bb), ddx = b.x - h.bx, ddy = b.y - cy, dd = Math.hypot(ddx, ddy), mm = r + 3 * u;
       if (dd < mm && dd > 0) { var bx = ddx / dd, by = ddy / dd; b.x = h.bx + bx * mm; b.y = cy + by * mm; bump(g, b, bx, by, 0.5, 'board'); }
-      // scored: centre crosses the rim line going down, between the rim ends
-      if (!b.hit[i] && b.vy > 0 && py < h.y && b.y >= h.y && b.x > h.lx + h.rr && b.x < h.rx - h.rr) {
-        b.hit[i] = 1; H.scored(g, b, h);
+      // scored: he was above this rim, and is now below it, between the rim ends and falling. Which side he's on is
+      // remembered from step to step (b.up), measured against where the hoop is now, because the far hoop bobs: comparing
+      // positions within one step missed baskets when the rim rose past him between frames.
+      if (b.y < h.y) b.up[i] = 1;
+      else if (b.up[i]) {
+        if (b.x <= h.lx || b.x >= h.rx) b.up[i] = 0;       // came down outside the rim
+        else if (b.vy > 0) { b.up[i] = 0; if (!b.hit[i]) { b.hit[i] = 1; H.scored(g, b, h); } }
       }
     }
   };
