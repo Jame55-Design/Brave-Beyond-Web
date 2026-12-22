@@ -426,7 +426,7 @@
   ];
   const BAD = [ { k:'wordart', pts:-15 }, { k:'pixel', pts:-15 }, { k:'crumple', pts:-15 }, { k:'bars', pts:-15 } ];
   const pick = list => { const tot=list.reduce((a,b)=>a+(b.w||1),0); let r=Math.random()*tot; for (const it of list){ r-=(it.w||1); if (r<=0) return it; } return list[0]; };
-  const clampX = x => Math.max(g.cart.w/2+4, Math.min(g.W-g.cart.w/2-4, x));
+  const clampX = x => Math.max(g.ox+g.cart.w/2+4, Math.min(g.ox+g.pw-g.cart.w/2-4, x));
 
   // bag + board images, split from the master SVG (Purps parts go Main Green on the purple footer)
   const IMG = {};
@@ -462,6 +462,7 @@
     return { y: 51, a: 0 };
   }
 
+  BP.MAX_W = 1440;   // widest the play area gets
   BP.size = function(gm){
     g = gm;
     const W = Math.round(gm.st.getBoundingClientRect().width);
@@ -469,6 +470,8 @@
     const T = window.BBI && BBI.heightFor ? BBI.heightFor(W) : 0;   // the shared footer game height
     if (W === gm.W && T === gm.T) return;
     gm.W = W; gm.T = T;
+    // play area: capped at BP.MAX_W and centred on huge screens, so there's never too far to skate; pavement and score bar stay full width
+    gm.pw = Math.min(W, BP.MAX_W); gm.ox = Math.round((W - gm.pw)/2);
     gm.fs = Math.max(11, Math.min(16, Math.round(W/96)));   // HUD text, same scale as the other footer games
     gm.hy = Math.round(gm.fs*1.6);
     gm.H = gm.hy + Math.round(gm.fs*1.4) + (W < 560 ? 350 : 476);
@@ -491,7 +494,7 @@
     const def = force ? GOOD.find(d => d.k===force) : bad ? BAD[Math.random()*BAD.length|0] : pick(GOOD);
     const sz = g.size * (def.big ? 1.1 : 1);
     const speed = g.H*(0.32 + Math.random()*0.1) * (g.mode==='play' ? 1 + g.elapsed*0.018 : 0.65);
-    g.items.push({ def, bad, s: sz, x: sz + Math.random()*(g.W - 2*sz), y: -sz, vy: speed, rot: Math.random()*6.28, seed: Math.random()*100 });
+    g.items.push({ def, bad, s: sz, x: g.ox + sz + Math.random()*(g.pw - 2*sz), y: -sz, vy: speed, rot: Math.random()*6.28, seed: Math.random()*100 });
   }
 
   BP.start = function(gm){
@@ -535,7 +538,7 @@
     if (gm.mode==='over') gm.overT += dt;
     if (gm.flash>0) gm.flash -= dt;
     const dir = (gm.keys.r?1:0) - (gm.keys.l?1:0);
-    if (dir) c.tx = clampX(c.tx + dir*gm.W*0.95*dt);
+    if (dir) c.tx = clampX(c.tx + dir*gm.pw*0.95*dt);
     const prev = c.x;
     c.x += (c.tx - c.x) * Math.min(1, dt*14);
     c.wheel += (c.x - prev) / (c.w*39/580);
@@ -724,7 +727,7 @@
       font: getComputedStyle(document.body).fontFamily || 'sans-serif' };
     BP.setTheme(theme === 'purple' ? 'purple' : 'green');
     BP.size(gm);
-    var aim = function (e) { var r = cv.getBoundingClientRect(); gm.cart.tx = Math.max(gm.cart.w / 2 + 4, Math.min(gm.W - gm.cart.w / 2 - 4, e.clientX - r.left)); };
+    var aim = function (e) { var r = cv.getBoundingClientRect(); gm.cart.tx = Math.max(gm.ox + gm.cart.w / 2 + 4, Math.min(gm.ox + gm.pw - gm.cart.w / 2 - 4, e.clientX - r.left)); };
     cv.addEventListener('pointermove', aim);
     cv.addEventListener('pointerdown', aim);
     cv.addEventListener('pointerenter', function (e) { if (e.pointerType === 'mouse') document.body.classList.add('bbbp-hover'); });
