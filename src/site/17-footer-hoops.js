@@ -30,14 +30,18 @@
   H.SWISH = 2;           // multiplier for a clean shot
   H.FIRE_AT = 3;         // baskets in a row to catch fire (a nod to the old 90s arcade basketball games)
   H.FIRE_X = 2;          // points multiplier while on fire
-  H.MAX_W = 1440;
-  H.WALL_MIN = 992;
+  // Desktop court (992px and up): one compact size on every screen, however wide the window, so the far hoop is a short
+  // throw like it is on phones. Centred; the score bar and floor still run full width. Phones and tablets use the full width.
+  H.MAX_W = 960;
+  H.BAND_DESK = 480;     // court height on desktop (sets how high the hoops sit and how big everything is drawn)
+  H.APEX = 40;           // desktop: the highest any throw can go above the game, so the ball never slams into the roof
+  H.WALL_MIN = 992;      // desktop starts here: compact court, longer pull, and the graffiti brick wall (not on phones or tablets)
   // Desktop pull (992px and up; phones and tablets keep the original feel): a longer pull, and its range covers only
   // useful speeds, from H.V_LOW of the top speed to H.V_TOP x just enough to reach the far hoop. So there's a wide
   // sweet spot instead of "full pull flies miles past, a bit less falls short".
   H.PULL_DESK = 1.35;
   H.V_TOP = 1.22;
-  H.V_LOW = 0.45;      // the graffiti brick wall only shows at this width and up (not on phones or tablets)        // widest the play area gets: on wider screens the court is centred so the far hoop stays in reach
+  H.V_LOW = 0.45;
   H.KICKS_AT = 3;        // baskets made while already on fire to earn the high-tops (kept for the rest of the round)
   // Once he has the kicks every basket stays double points for the rest of the round, fire or no fire (they don't stack: x2 max)
   // Pixel basketball high-top (our own design), facing right with the heel at the left.
@@ -100,15 +104,16 @@
     g.fs = Math.max(11, Math.min(16, Math.round(W / 96)));
     g.hy = Math.round(g.fs * 1.6);
     g.phone = !F && W < 560;   // the recorder always uses the full four-hoop layout
-    // play width: the court (sling, hoops, walls) is capped at H.MAX_W and centred; score bar and floor still run full width
-    var PW = g.pw = F ? W : Math.min(W, H.MAX_W), ox = g.ox = Math.round((W - PW) / 2);
-    var band = g.phone ? 400 : Math.round(clamp(PW * 0.36, 440, 560));   // the game's height on the site at this width
+    var desk = g.desk = !F && W >= H.WALL_MIN;
+    // play width: on desktop the court (sling, hoops, walls) is capped at H.MAX_W and centred; score bar and floor still run full width
+    var PW = g.pw = desk ? Math.min(W, H.MAX_W) : W, ox = g.ox = Math.round((W - PW) / 2);
+    var band = g.phone ? 400 : desk ? H.BAND_DESK : Math.round(clamp(PW * 0.36, 440, 560));   // the game's height on the site at this width
     if (T && !g.phone) band = Math.max(440, Math.min(band, T));           // short laptop screens: fit under the nav
     var dpr = F ? F.w / css : Math.min(2, window.devicePixelRatio || 1);
     g.H = F ? Math.round(F.h / dpr) : Math.max(band, T);   // shared footer game height (extra sky)
     g.cv.width = Math.round(W * dpr); g.cv.height = Math.round(g.H * dpr); if (!F) g.cv.style.height = g.H + 'px';
     g.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    var u = g.u = clamp(Math.min(PW / 1200, band / 440), 0.62, 1.25);
+    var u = g.u = desk ? band / 440 : clamp(Math.min(PW / 1200, band / 440), 0.62, 1.25);
     g.footH = F ? H.FOOT_H : 0;
     g.floorY = g.H - g.footH - Math.round(10 * u);
     g.top = g.hy + g.fs * 2;
@@ -129,12 +134,12 @@
     // pixel brick wall at the right end of the court (the ball bounces off its face); keep the far hoop in front of it
     var wp = g.wallP = Math.max(2, Math.round(3 * u));
     // desktop only: no wall on phones and tablets (under 992px, Webflow's tablet size), the ball bounces off the footer's edge there
-    g.wallT = !F && W < H.WALL_MIN ? 0 : 20 * wp;   // same thickness on every desktop screen; on wide screens the footer carries on past it
+    g.wallT = !F && !desk ? 0 : 20 * wp;   // same thickness on every desktop screen; on wide screens the footer carries on past it
     g.wallX = ox + PW - g.wallT;
     var last = g.hoops[g.hoops.length - 1], edge = last.x + last.rw / 2 + 24 * u;
     if (edge > g.wallX - 8) last.x -= edge - (g.wallX - 8);
     g.vmin = 0;
-    if (!F && W >= H.WALL_MIN) {
+    if (desk) {
       g.maxPull = 92 * u * H.PULL_DESK;
       var fdx = last.x - g.sx, frise = g.pouch.y - last.baseY;            // to the far hoop's rim
       g.vmax = H.V_TOP * Math.sqrt(g.G * (frise + Math.hypot(fdx, frise)));   // slowest throw that gets there, plus a bit
@@ -226,7 +231,14 @@
   H.launchV = function (g) {
     var b = g.b, dx = g.pouch.x - b.x, dy = g.pouch.y - b.y, d = Math.hypot(dx, dy);
     if (d < 1) return null;
-    var sp = (g.vmin || 0) + (d / g.maxPull) * (g.vmax - (g.vmin || 0));
+    var top = g.vmax, low = g.vmin || 0;
+    if (g.desk && dy < 0) {
+      // aim high and full power eases off, so a flat-out throw peaks just above the game instead of hitting the roof.
+      // The whole pull still counts (it's scaled, not cut off), and the aiming dots show exactly where he'll go.
+      var rise = b.y - Math.max(g.ceil + g.r * 1.5, -H.APEX * g.u), safe = Math.sqrt(2 * g.G * Math.max(0, rise)) * d / -dy;
+      if (safe < top) { low *= safe / top; top = safe; }
+    }
+    var sp = low + (d / g.maxPull) * (top - low);
     return { vx: dx / d * sp, vy: dy / d * sp };
   };
 
